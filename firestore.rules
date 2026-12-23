@@ -1,0 +1,273 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Primitive Helpers ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedAdminEmail() {
+      return isSignedIn() &&
+        request.auth.token.email == 'nhoctuan127@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(userDocPath(request.auth.uid));
+    }
+
+    function getUserRole() {
+      return hasUserDoc() ? get(userDocPath(request.auth.uid)).data.role : null;
+    }
+
+    function isAccountActive() {
+      return hasUserDoc() ? get(userDocPath(request.auth.uid)).data.status == 'active' : true;
+    }
+
+    function isAdmin() {
+      return isVerifiedAdminEmail() || (isAccountActive() && getUserRole() == 'admin');
+    }
+
+    function isStaffOrAdmin() {
+      return isAdmin() || (isAccountActive() && getUserRole() == 'user');
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() >= 5 && email.size() <= 120 && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidCategory(cat) {
+      return cat in [
+        'PC Gaming',
+        'Laptop Gaming',
+        'VGA',
+        'CPU',
+        'Màn hình',
+        'Bàn phím & Chuột',
+        'Mainboard',
+        'RAM & SSD'
+      ];
+    }
+
+    function isValidVisualKey(key) {
+      return key in ['pc', 'laptop', 'gpu', 'cpu', 'monitor', 'keyboard', 'motherboard', 'ram', 'ssd'];
+    }
+
+    function isValidImageUrl(url) {
+      return url is string && url.size() <= 500 && (
+        url == '' ||
+        url.matches('^/src/assets/images/[a-zA-Z0-9_\\-\\.]+$') ||
+        url.matches('^https://.*')
+      );
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidUserFields(data, expectedUid) {
+      return data.uid is string && data.uid == expectedUid && isValidId(data.uid) &&
+        isValidEmail(data.email) &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+        data.phone is string && data.phone.size() <= 20 &&
+        data.address is string && data.address.size() <= 300 &&
+        data.city is string && data.city.size() <= 80 &&
+        data.role in ['admin', 'user', 'customer'] &&
+        data.status in ['active', 'locked'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserCreate(data, expectedUid) {
+      return data.keys().hasAll(['uid', 'email', 'fullName', 'phone', 'address', 'city', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'fullName', 'phone', 'address', 'city', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        isValidUserFields(data, expectedUid);
+    }
+
+    function isValidItemFields(data) {
+      return data.sku is string && data.sku.size() >= 2 && data.sku.size() <= 40 && data.sku.matches('^[A-Z0-9_\\-]+$') &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.description is string && data.description.size() <= 2000 &&
+        data.shortSpecs is string && data.shortSpecs.size() <= 240 &&
+        data.price is number && data.price >= 0 && data.price <= 500000000 &&
+        data.originalPrice is number && data.originalPrice >= 0 && data.originalPrice <= 500000000 &&
+        isValidCategory(data.category) &&
+        data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 40 &&
+        data.stock is int && data.stock >= 0 && data.stock <= 10000 &&
+        data.warrantyMonths is int && data.warrantyMonths >= 0 && data.warrantyMonths <= 120 &&
+        isValidImageUrl(data.imageUrl) &&
+        isValidVisualKey(data.visualKey) &&
+        data.specs is map && data.specs.size() <= 16 &&
+        data.featured is bool &&
+        data.isPublished is bool &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidItemCreate(data) {
+      return data.keys().hasAll([
+          'sku', 'title', 'description', 'shortSpecs', 'price', 'originalPrice',
+          'category', 'brand', 'stock', 'warrantyMonths', 'imageUrl', 'visualKey',
+          'specs', 'featured', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'sku', 'title', 'description', 'shortSpecs', 'price', 'originalPrice',
+          'category', 'brand', 'stock', 'warrantyMonths', 'imageUrl', 'visualKey',
+          'specs', 'featured', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidItemFields(data) &&
+        data.createdBy == request.auth.uid;
+    }
+
+    function isValidOrderFields(data) {
+      return data.orderCode is string && data.orderCode.size() >= 5 && data.orderCode.size() <= 32 && data.orderCode.matches('^HPC-[0-9A-Z\\-]+$') &&
+        data.customerId is string && isValidId(data.customerId) &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
+        isValidEmail(data.customerEmail) &&
+        data.customerPhone is string && data.customerPhone.size() >= 8 && data.customerPhone.size() <= 20 && data.customerPhone.matches('^[0-9+\\-\\s]+$') &&
+        data.shippingAddress is string && data.shippingAddress.size() >= 5 && data.shippingAddress.size() <= 300 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 80 &&
+        data.note is string && data.note.size() <= 500 &&
+        data.paymentMethod in ['COD', 'BANK_TRANSFER', 'VNPAY', 'MOMO'] &&
+        data.paymentStatus in ['pending', 'paid', 'failed', 'refunded'] &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 20 && data.items[0] is map &&
+        data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 2000000000 &&
+        data.shippingFee is number && data.shippingFee >= 0 && data.shippingFee <= 5000000 &&
+        data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 2005000000 &&
+        data.totalAmount == data.subtotal + data.shippingFee &&
+        data.status in ['pending', 'processing', 'completed', 'cancelled'] &&
+        data.updatedBy is string && data.updatedBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrderCreate(data) {
+      return data.keys().hasAll([
+          'orderCode', 'customerId', 'customerName', 'customerEmail', 'customerPhone',
+          'shippingAddress', 'city', 'note', 'paymentMethod', 'paymentStatus',
+          'items', 'subtotal', 'shippingFee', 'totalAmount', 'status', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderCode', 'customerId', 'customerName', 'customerEmail', 'customerPhone',
+          'shippingAddress', 'city', 'note', 'paymentMethod', 'paymentStatus',
+          'items', 'subtotal', 'shippingFee', 'totalAmount', 'status', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidOrderFields(data) &&
+        data.customerId == request.auth.uid &&
+        data.customerEmail == request.auth.token.email &&
+        data.status == 'pending' &&
+        data.paymentStatus == 'pending' &&
+        data.updatedBy == request.auth.uid;
+    }
+
+    // ---------- Connection Probe ----------
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // ---------- 1. Collection users (RBAC + PII Isolation) ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(userId) && request.auth.uid == userId &&
+        isValidUserCreate(incoming(), userId) &&
+        incoming().email == request.auth.token.email &&
+        incoming().status == 'active' &&
+        (incoming().role == 'customer' || isVerifiedAdminEmail()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(userId) &&
+        isValidUserFields(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            request.auth.uid == userId &&
+            existing().status == 'active' &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'address', 'city', 'updatedAt'])
+          ) ||
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'address', 'city', 'role', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ---------- 2. Collection items (Catalog CRUD: Staff create/update, Admin full CRUD) ----------
+    match /items/{itemId} {
+      allow get: if isValidId(itemId) && (existing().isPublished == true || isStaffOrAdmin());
+      allow list: if resource.data.isPublished == true || isStaffOrAdmin();
+      allow create: if isValidId(itemId) && isStaffOrAdmin() &&
+        isValidItemCreate(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId) && isStaffOrAdmin() &&
+        isValidItemFields(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'sku', 'title', 'description', 'shortSpecs', 'price', 'originalPrice',
+          'category', 'brand', 'stock', 'warrantyMonths', 'imageUrl', 'visualKey',
+          'specs', 'featured', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // ---------- 3. Collection orders (Customer own, Staff/Admin process, Admin delete) ----------
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (existing().customerId == request.auth.uid || isStaffOrAdmin());
+      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isStaffOrAdmin());
+      allow create: if isSignedIn() && isAccountActive() && isValidId(orderId) &&
+        isValidOrderCreate(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(orderId) &&
+        isValidOrderFields(incoming()) &&
+        incoming().customerId == existing().customerId &&
+        incoming().orderCode == existing().orderCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.uid && (
+          (
+            existing().customerId == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedBy', 'updatedAt'])
+          ) ||
+          (
+            isStaffOrAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'note', 'updatedBy', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+  }
+}

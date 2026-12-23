@@ -1,0 +1,103 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User account document keyed by Firebase Auth UID with 3-role RBAC and status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "address": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 80 },
+        "role": { "type": "string", "enum": ["admin", "user", "customer"] },
+        "status": { "type": "string", "enum": ["active", "locked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "phone", "address", "city", "role", "status", "createdAt", "updatedAt"]
+    },
+    "Item": {
+      "title": "Item",
+      "description": "PC hardware item or gaming gear product in the HUTECHPC catalog.",
+      "type": "object",
+      "properties": {
+        "sku": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[A-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "shortSpecs": { "type": "string", "maxLength": 240 },
+        "price": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "category": {
+          "type": "string",
+          "enum": ["PC Gaming", "Laptop Gaming", "VGA", "CPU", "Màn hình", "Bàn phím & Chuột", "Mainboard", "RAM & SSD"]
+        },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "stock": { "type": "integer" },
+        "warrantyMonths": { "type": "integer" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "visualKey": {
+          "type": "string",
+          "enum": ["pc", "laptop", "gpu", "cpu", "monitor", "keyboard", "motherboard", "ram", "ssd"]
+        },
+        "specs": { "type": "object" },
+        "featured": { "type": "boolean" },
+        "isPublished": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sku", "title", "description", "shortSpecs", "price", "originalPrice",
+        "category", "brand", "stock", "warrantyMonths", "imageUrl", "visualKey",
+        "specs", "featured", "isPublished", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order record with bounded items array and lifecycle tracking.",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string", "minLength": 5, "maxLength": 32, "pattern": "^HPC-[0-9A-Z\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "customerEmail": { "type": "string", "format": "email", "maxLength": 120 },
+        "customerPhone": { "type": "string", "minLength": 8, "maxLength": 20, "pattern": "^[0-9+\\-\\s]+$" },
+        "shippingAddress": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "note": { "type": "string", "maxLength": 500 },
+        "paymentMethod": { "type": "string", "enum": ["COD", "BANK_TRANSFER", "VNPAY", "MOMO"] },
+        "paymentStatus": { "type": "string", "enum": ["pending", "paid", "failed", "refunded"] },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "shippingFee": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "processing", "completed", "cancelled"] },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderCode", "customerId", "customerName", "customerEmail", "customerPhone",
+        "shippingAddress", "city", "note", "paymentMethod", "paymentStatus",
+        "items", "subtotal", "shippingFee", "totalAmount", "status", "updatedBy",
+        "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles with RBAC role (admin|user|customer) and account status (active|locked)."
+    },
+    "/items/{itemId}": {
+      "schema": { "$ref": "#/entities/Item" },
+      "description": "Publicly readable hardware catalog. Staff/Admin can create & update; only Admin can delete."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders. Owner reads own; Staff/Admin read & update status; only Admin deletes."
+    }
+  }
+}

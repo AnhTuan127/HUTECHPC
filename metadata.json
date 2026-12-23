@@ -1,0 +1,6 @@
+{
+  "name": "HUTECHPC",
+  "description": "Cửa hàng linh kiện máy tính, PC Gaming, Laptop và Gear chính hãng xây dựng theo mô hình MVC với Firebase Auth & Firestore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
